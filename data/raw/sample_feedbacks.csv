@@ -1,0 +1,13 @@
+id,source,text,rating,severity,sentiment,category
+1,cafebazaar,اپ موقع پرداخت درون‌برنامه‌ای کرش می‌کنه و پول کم میشه ولی آیتم باز نمیشه,1,critical,negative,billing
+2,ticket,بعد از زدن دکمه خرید بسته، برنامه ناگهان بسته میشه و خرید ثبت نمیشه,1,critical,negative,billing
+3,google_play,کد تایید پیامکی برای ورود اصلا نمیاد و نمیتونم وارد اکانتم بشم,2,critical,negative,auth
+4,ticket,پیامک کد ورود به حساب کاربری ارسال نمیشه و لاگین انجام نمیشه,1,critical,negative,auth
+5,cafebazaar,در صفحه پروفایل دکمه ویرایش عکس کمی کج افتاده ولی کار می‌کنه,4,normal,neutral,ui
+6,google_play,کاش حالت شب یا دارک‌مود واقعی هم به اپلیکیشن اضافه بشه,5,feature_request,positive,feature
+7,ticket,پیشنهاد می‌کنم امکان فیلتر کردن گزارش‌های قدیمی بر اساس تاریخ اضافه شود,4,feature_request,positive,feature
+8,cafebazaar,سرعت لود شدن لیست محصولات خیلی خوب شده، دستتون درد نکنه,5,normal,positive,performance
+9,ticket,وقتی اینترنت لحظه‌ای قطع میشه، صفحه لیست خالی می‌مونه و خطای شبکه نشون نمیده,2,critical,negative,network
+10,google_play,در بخش تنظیمات اعلان‌ها، سوییچ صدا با تاخیر تغییر وضعیت میده,3,normal,negative,ui
+11,cafebazaar,در هنگام پرداخت آنلاین برنامه هنگ می‌کنه و می‌پره بیرون,1,critical,negative,billing
+12,ticket,امکان خروجی گرفتن از سوابق به صورت فایل اکسل یا PDF خیلی به کار میاد,5,feature_request,positive,feature
