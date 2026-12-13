@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from src.api.schemas import (
@@ -51,6 +53,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 def get_etl_pipeline() -> FeedbackETLPipeline:
     return FeedbackETLPipeline()
@@ -93,11 +103,15 @@ def create_feedback(
             feedback=FeedbackResponse.model_validate(feedback),
             is_duplicate=is_dup,
         )
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
+        db.rollback()
+        logger.exception("Required resource missing while creating feedback: %s", exc)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         db.rollback()
-        logger.error("Error creating feedback: %s", exc)
+        logger.exception("Error creating feedback: %s", exc)
         raise HTTPException(status_code=500, detail=f"Failed to process feedback: {exc}") from exc
 
 
@@ -126,11 +140,14 @@ def ingest_feedbacks_csv(
             created_feedback_ids=report.created_feedback_ids,
             deduplicated_feedback_ids=report.deduplicated_feedback_ids,
         )
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
+        logger.exception("CSV file not found during ingestion: %s", exc)
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         db.rollback()
-        logger.error("CSV ingestion failed: %s", exc)
+        logger.exception("CSV ingestion failed: %s", exc)
         raise HTTPException(status_code=500, detail=f"CSV ingestion failed: {exc}") from exc
 
 
@@ -141,13 +158,19 @@ def list_feedbacks(
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> list[FeedbackResponse]:
-    query = db.query(Feedback)
-    if severity:
-        query = query.filter(Feedback.severity == severity)
-    if category:
-        query = query.filter(Feedback.category == category)
-    rows = query.order_by(Feedback.id.desc()).limit(limit).all()
-    return [FeedbackResponse.model_validate(row) for row in rows]
+    try:
+        query = db.query(Feedback)
+        if severity:
+            query = query.filter(Feedback.severity == severity)
+        if category:
+            query = query.filter(Feedback.category == category)
+        rows = query.order_by(Feedback.id.desc()).limit(limit).all()
+        return [FeedbackResponse.model_validate(row) for row in rows]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to list feedbacks: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Failed to list feedbacks: {exc}") from exc
 
 
 @app.post("/feedbacks/{feedback_id}/analyze", response_model=BugTicketResponse)
@@ -158,30 +181,37 @@ def analyze_feedback(
     analyzer: BugAnalyzerAgent = Depends(get_analyzer_agent),
     notifier: AlertNotifier = Depends(get_notifier),
 ) -> BugTicketResponse:
-    feedback = db.query(Feedback).filter(Feedback.id == feedback_id).first()
-    if feedback is None:
-        raise HTTPException(status_code=404, detail=f"Feedback {feedback_id} not found.")
+    try:
+        feedback = db.query(Feedback).filter(Feedback.id == feedback_id).first()
+        if feedback is None:
+            raise HTTPException(status_code=404, detail=f"Feedback {feedback_id} not found.")
 
-    analysis = analyzer.analyze_and_create_ticket(db=db, feedback=feedback)
-    ticket = db.query(BugTicket).filter(BugTicket.id == analysis.ticket_id).first()
+        analysis = analyzer.analyze_and_create_ticket(db=db, feedback=feedback)
+        ticket = db.query(BugTicket).filter(BugTicket.id == analysis.ticket_id).first()
 
-    notif_sent = False
-    notif_channel = "skipped"
-    if notify and ticket is not None:
-        notif_result = notifier.notify_ticket(db=db, ticket=ticket)
-        notif_sent = notif_result.sent
-        notif_channel = notif_result.channel
+        notif_sent = False
+        notif_channel = "skipped"
+        if notify and ticket is not None:
+            notif_result = notifier.notify_ticket(db=db, ticket=ticket)
+            notif_sent = notif_result.sent
+            notif_channel = notif_result.channel
 
-    return BugTicketResponse(
-        ticket_id=analysis.ticket_id,
-        feedback_id=analysis.feedback_id,
-        title=analysis.title,
-        root_cause=analysis.root_cause,
-        suggested_fix=analysis.suggested_fix,
-        used_llm=analysis.used_llm,
-        notification_sent=notif_sent,
-        notification_channel=notif_channel,
-    )
+        return BugTicketResponse(
+            ticket_id=analysis.ticket_id,
+            feedback_id=analysis.feedback_id,
+            title=analysis.title,
+            root_cause=analysis.root_cause,
+            suggested_fix=analysis.suggested_fix,
+            used_llm=analysis.used_llm,
+            notification_sent=notif_sent,
+            notification_channel=notif_channel,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to analyze feedback %s: %s", feedback_id, exc)
+        raise HTTPException(status_code=500, detail=f"Failed to analyze feedback: {exc}") from exc
 
 
 @app.get("/tickets", response_model=list[TicketResponse])
@@ -192,13 +222,19 @@ def list_tickets(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[TicketResponse]:
-    query = db.query(BugTicket)
-    if feedback_id is not None:
-        query = query.filter(BugTicket.feedback_id == feedback_id)
-    if notified is not None:
-        query = query.filter(BugTicket.notified == notified)
-    rows = query.order_by(BugTicket.id.desc()).offset(offset).limit(limit).all()
-    return [TicketResponse.model_validate(row) for row in rows]
+    try:
+        query = db.query(BugTicket)
+        if feedback_id is not None:
+            query = query.filter(BugTicket.feedback_id == feedback_id)
+        if notified is not None:
+            query = query.filter(BugTicket.notified == notified)
+        rows = query.order_by(BugTicket.id.desc()).offset(offset).limit(limit).all()
+        return [TicketResponse.model_validate(row) for row in rows]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to list tickets: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Failed to list tickets: {exc}") from exc
 
 
 @app.get("/tickets/{ticket_id}", response_model=TicketResponse)
@@ -206,10 +242,16 @@ def get_ticket(
     ticket_id: int,
     db: Session = Depends(get_db),
 ) -> TicketResponse:
-    ticket = db.query(BugTicket).filter(BugTicket.id == ticket_id).first()
-    if ticket is None:
-        raise HTTPException(status_code=404, detail=f"Ticket {ticket_id} not found.")
-    return TicketResponse.model_validate(ticket)
+    try:
+        ticket = db.query(BugTicket).filter(BugTicket.id == ticket_id).first()
+        if ticket is None:
+            raise HTTPException(status_code=404, detail=f"Ticket {ticket_id} not found.")
+        return TicketResponse.model_validate(ticket)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to fetch ticket %s: %s", ticket_id, exc)
+        raise HTTPException(status_code=500, detail=f"Failed to fetch ticket: {exc}") from exc
 
 
 @app.post("/analytics/ask", response_model=AnalyticsQuestionResponse)
@@ -218,10 +260,16 @@ def ask_analytics(
     db: Session = Depends(get_db),
     analytics_service: AnalyticsQAService = Depends(get_analytics_service),
 ) -> AnalyticsQuestionResponse:
-    result = analytics_service.ask(db=db, question=payload.question)
-    return AnalyticsQuestionResponse(
-        question=str(result["question"]),
-        answer=str(result["answer"]),
-        used_llm=bool(result["used_llm"]),
-        metrics=dict(result["metrics"]),
-    )
+    try:
+        result = analytics_service.ask(db=db, question=payload.question)
+        return AnalyticsQuestionResponse(
+            question=str(result["question"]),
+            answer=str(result["answer"]),
+            used_llm=bool(result["used_llm"]),
+            metrics=dict(result["metrics"]),
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Analytics query failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Analytics query failed: {exc}") from exc

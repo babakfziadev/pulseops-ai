@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseOps-AI | Ops & Triage Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+
+    .container { max-width: 1240px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-group h1 { font-size: 1.6rem; font-weight: 700; }
+    .title-group p { color: var(--muted); font-size: 0.92rem; }
+
+    .api-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    input, select, textarea, button {
+      font-family: inherit;
+      font-size: 0.92rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 9px 12px;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    button:hover { opacity: 0.9; }
+    button.secondary {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .status-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: #14532d;
+      color: #86efac;
+    }
+
+    .status-pill.offline {
+      background: #450a0a;
+      color: #fca5a5;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-label { color: var(--muted); font-size: 0.85rem; }
+    .kpi-value { font-size: 1.8rem; font-weight: 700; margin-top: 4px; }
+
+    .bar-row { margin-bottom: 10px; }
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      margin-bottom: 4px;
+      color: #e2e8f0;
+    }
+    .bar-track {
+      height: 8px;
+      background: var(--panel-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    form .field { margin-bottom: 12px; }
+    form label {
+      display: block;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .result-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      white-space: pre-wrap;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th { color: var(--muted); font-weight: 600; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .badge.ok { color: #86efac; border-color: #166534; }
+    .badge.warn { color: #fde68a; border-color: #92400e; }
+
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>PulseOps-AI Dashboard</h1>
+        <p>Feedback Triage, Semantic Deduplication, Bug Tickets & Analytics QA</p>
+      </div>
+      <div class="api-bar">
+        <span id="healthPill" class="status-pill offline">Checking API...</span>
+        <input id="apiBaseInput" type="text" value="http://127.0.0.1:8010" style="width: 220px;" />
+        <button id="refreshAllBtn" class="secondary">Refresh All</button>
+      </div>
+    </header>
+
+    <section class="grid-4">
+      <div class="card">
+        <div class="kpi-label">Unique Feedbacks</div>
+        <div id="kpiUnique" class="kpi-value">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Merged Duplicates</div>
+        <div id="kpiDupes" class="kpi-value">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Bug Tickets</div>
+        <div id="kpiTickets" class="kpi-value">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Analytics LLM Mode</div>
+        <div id="kpiLlm" class="kpi-value" style="font-size: 1.2rem; margin-top: 10px;">-</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Feedbacks by Severity</h2>
+        <div id="severityBars" class="muted">No data yet.</div>
+      </div>
+      <div class="card">
+        <h2>Feedbacks by Category</h2>
+        <div id="categoryBars" class="muted">No data yet.</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Submit Feedback (Deduplication Test)</h2>
+        <form id="feedbackForm">
+          <div class="field">
+            <label for="fbText">Feedback Text</label>
+            <textarea id="fbText" rows="3" placeholder="e.g. Checkout times out during payment..." required></textarea>
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="fbSource">Source</label>
+              <input id="fbSource" type="text" value="dashboard" />
+            </div>
+            <div class="field">
+              <label for="fbRating">Rating (1-5)</label>
+              <input id="fbRating" type="number" min="1" max="5" value="1" />
+            </div>
+          </div>
+          <button type="submit">Send Feedback</button>
+        </form>
+        <div id="feedbackResult" class="result-box" style="display: none;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Analytics Q&A</h2>
+        <form id="analyticsForm">
+          <div class="field">
+            <label for="qaQuestion">Ask a question about feedbacks & tickets</label>
+            <input id="qaQuestion" type="text" value="Which category has the most issues and what is our current ticket count?" required />
+          </div>
+          <button type="submit">Ask Analytics</button>
+        </form>
+        <div id="analyticsResult" class="result-box" style="margin-top: 12px;">Waiting for query...</div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom: 20px;">
+      <h2>
+        <span>Recent Feedbacks (Analyze & Notify)</span>
+        <button id="reloadFeedbacksBtn" class="secondary">Reload</button>
+      </h2>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Category</th>
+              <th>Severity</th>
+              <th>Dupes</th>
+              <th>Text</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="feedbacksTableBody">
+            <tr><td colspan="6" class="muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="analyzeResult" class="result-box" style="display: none;"></div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Bug Tickets</span>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <select id="ticketNotifiedFilter">
+            <option value="">All Notified States</option>
+            <option value="true">Notified: true</option>
+            <option value="false">Notified: false</option>
+          </select>
+          <button id="reloadTicketsBtn" class="secondary">Reload</button>
+        </div>
+      </h2>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket ID</th>
+              <th>Feedback ID</th>
+              <th>Title</th>
+              <th>Notified</th>
+              <th>External Ref</th>
+            </tr>
+          </thead>
+          <tbody id="ticketsTableBody">
+            <tr><td colspan="5" class="muted">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
