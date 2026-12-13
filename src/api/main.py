@@ -14,6 +14,7 @@ from src.api.schemas import (
     FeedbackCreateRequest,
     FeedbackIngestResponse,
     FeedbackResponse,
+    TicketResponse,
 )
 from src.core.config import BASE_DIR, get_settings
 from src.core.logger import get_logger
@@ -181,6 +182,34 @@ def analyze_feedback(
         notification_sent=notif_sent,
         notification_channel=notif_channel,
     )
+
+
+@app.get("/tickets", response_model=list[TicketResponse])
+def list_tickets(
+    feedback_id: int | None = Query(default=None),
+    notified: bool | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[TicketResponse]:
+    query = db.query(BugTicket)
+    if feedback_id is not None:
+        query = query.filter(BugTicket.feedback_id == feedback_id)
+    if notified is not None:
+        query = query.filter(BugTicket.notified == notified)
+    rows = query.order_by(BugTicket.id.desc()).offset(offset).limit(limit).all()
+    return [TicketResponse.model_validate(row) for row in rows]
+
+
+@app.get("/tickets/{ticket_id}", response_model=TicketResponse)
+def get_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+) -> TicketResponse:
+    ticket = db.query(BugTicket).filter(BugTicket.id == ticket_id).first()
+    if ticket is None:
+        raise HTTPException(status_code=404, detail=f"Ticket {ticket_id} not found.")
+    return TicketResponse.model_validate(ticket)
 
 
 @app.post("/analytics/ask", response_model=AnalyticsQuestionResponse)

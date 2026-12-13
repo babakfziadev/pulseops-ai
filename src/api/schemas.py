@@ -64,6 +64,19 @@ class BugTicketResponse(BaseModel):
     notification_channel: str
 
 
+class TicketResponse(BaseModel):
+    id: int
+    feedback_id: int
+    title: str
+    root_cause: str
+    suggested_fix: str
+    external_ref: str | None = None
+    notified: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class AnalyticsQuestionRequest(BaseModel):
     question: str = Field(..., min_length=2)
 
